@@ -168,8 +168,11 @@ function viewInsecure() {
     h('p', {}, 'Por segurança, o cofre só funciona em uma conexão segura (https:// ou localhost).'));
 }
 
-function brand() {
-  return h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 56, height: 56 }), h('h1', {}, 'Cofre'));
+function brand(subtitle) {
+  return h('div', { class: 'brand' },
+    h('img', { src: 'icons/icon.svg', alt: '', width: 72, height: 72 }),
+    h('h1', {}, 'Cofre'),
+    subtitle ? h('h2', {}, subtitle) : null);
 }
 
 function viewSetup() {
@@ -192,7 +195,7 @@ function viewSetup() {
   } }, 'Criar cofre');
   pw2.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
 
-  return h('div', { class: 'auth' }, brand(),
+  return h('div', { class: 'auth' }, brand('Criar seu cofre'),
     h('p', {}, 'Crie a senha mestra. Ela é a única que você vai precisar decorar.'),
     h('ul', { class: 'tips' },
       h('li', {}, 'Ela NÃO pode ser recuperada: se esquecer, o cofre fica ilegível.'),
@@ -225,7 +228,7 @@ function viewUnlock() {
     }
   } }, 'Desbloquear');
   pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); });
-  return h('div', { class: 'auth' }, brand(), h('p', { class: 'muted' }, 'Cofre bloqueado'), pw, err, btn,
+  return h('div', { class: 'auth' }, brand('Cofre bloqueado'), pw, err, btn,
     h('button', { class: 'link', onclick: forgotPassword }, 'Esqueci a senha mestra'));
 }
 
