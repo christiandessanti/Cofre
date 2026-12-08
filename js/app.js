@@ -4,7 +4,7 @@
 import { deriveKey, newKdf, encryptVault, decryptVault, sameKdf, WrongPassword } from './crypto.js';
 import { generatePassword, strength, DEFAULT_GEN } from './generator.js';
 import { parseOtp, totp, secondsLeft, clearTotpCache } from './totp.js';
-import { parseImport } from './importer.js';
+import { parseImport, guessCredentials } from './importer.js';
 import { emptyData, newItem, live, tombstone, mergeData, liveCats, findCat, addCat, ensureCategories } from './vault.js';
 import * as store from './store.js';
 import * as drive from './drive.js';
@@ -605,6 +605,24 @@ function startEdit(it, type = 'login') {
   go('edit');
 }
 
+// Nota -> senha: separa usuário/senha/site que estavam soltos no texto.
+function noteToLogin(d) {
+  d.type = 'login';
+  if (d.username || d.password || !d.notes) return;
+  const g = guessCredentials(d.notes);
+  d.username = g.username; d.password = g.password; d.url ||= g.url;
+  d.notes = g.rest.join('\n');
+  if (g.username || g.password) toast('Separei usuário e senha do texto. Confira antes de salvar.');
+}
+
+// Senha -> nota: leva usuário/senha/site para o texto, para nada se perder.
+function loginToNote(d) {
+  d.type = 'note';
+  const lines = [d.url && `Site: ${d.url}`, d.username && `Usuário: ${d.username}`, d.password && `Senha: ${d.password}`, d.totp && `2FA: ${d.totp}`].filter(Boolean);
+  if (lines.length) d.notes = [...lines, d.notes].filter(Boolean).join('\n');
+  d.url = d.username = d.password = d.totp = '';
+}
+
 function viewEdit() {
   const d = S.draft;
   if (!d) { S.view = 'list'; return viewList(); }
@@ -650,9 +668,9 @@ function viewEdit() {
   const label = (text, input, hint) => h('label', { class: 'field' }, h('span', { class: 'flabel' }, text), input, hint ? h('small', { class: 'muted' }, hint) : null);
 
   return h('div', { class: 'form' },
-    !d._existing ? h('div', { class: 'seg' },
-      h('button', { class: !isNote ? 'on' : '', onclick: () => { d.type = 'login'; render(); } }, 'Senha'),
-      h('button', { class: isNote ? 'on' : '', onclick: () => { d.type = 'note'; render(); } }, 'Nota segura')) : null,
+    h('div', { class: 'seg' },
+      h('button', { class: !isNote ? 'on' : '', onclick: () => { if (isNote) { noteToLogin(d); render(); } } }, 'Senha'),
+      h('button', { class: isNote ? 'on' : '', onclick: () => { if (!isNote) { loginToNote(d); render(); } } }, 'Nota segura')),
     label('Título *', h('input', { type: 'text', placeholder: isNote ? 'Ex.: Códigos de recuperação' : 'Ex.: Gmail pessoal', ...bind('title') })),
     !isNote ? [
       label('Site (opcional)', h('input', { type: 'text', inputmode: 'url', placeholder: 'Ex.: gmail.com', autocomplete: 'off', autocapitalize: 'off', ...bind('url') }),
@@ -757,7 +775,29 @@ function viewImport() {
   };
 
   showPreview();
+  const convertible = live(S.data).filter((i) => i.type === 'note' && i.notes).map((i) => ({ it: i, g: guessCredentials(i.notes) }))
+    .filter(({ g }) => g.password);
+  const bulk = convertible.length ? h('section', { class: 'panel' },
+    h('h3', {}, 'Ajustar itens já importados'),
+    h('p', { class: 'small' }, `${convertible.length} nota(s) parecem conter usuário e senha soltos no texto. Elas podem virar senhas de verdade, com campos de usuário, senha e site:`),
+    h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Título', 'Usuário', 'Senha', 'Fica nas notas'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, convertible.map(({ it, g }) => h('tr', {},
+        h('td', {}, it.title), h('td', {}, g.username), h('td', { class: 'mono' }, g.password.slice(0, 2) + '•••'),
+        h('td', {}, g.rest.join(' / ').slice(0, 40))))))),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: async () => {
+      if (!(await confirmBox(`Converter ${convertible.length} nota(s) em senhas? Confira a tabela antes: o que não for usuário ou senha continua nas notas do item.`, { okLabel: 'Converter' }))) return;
+      const now = Date.now();
+      for (const { it, g } of convertible) {
+        Object.assign(it, { type: 'login', username: g.username, password: g.password, url: it.url || g.url, notes: g.rest.join('\n'), updatedAt: now });
+      }
+      await persist();
+      toast(`${convertible.length} item(ns) convertido(s).`);
+      go('list');
+    } }, `Converter ${convertible.length} nota(s) em senhas`))) : null;
+
   return h('div', { class: 'form' },
+    bulk,
     h('p', {}, 'No AppFlowy, abra a página das senhas e use “Exportar” como Markdown (ou CSV, se for uma grade/tabela). Depois escolha o arquivo ou cole o conteúdo aqui.'),
     h('p', { class: 'muted small' }, 'Aceita: tabelas Markdown, CSV/TSV com coluna “Senha”, ou blocos de texto como “Gmail / usuário: … / senha: …” separados por linha em branco. Tudo é processado só neste aparelho.'),
     h('div', { class: 'row' },

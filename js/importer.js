@@ -77,9 +77,49 @@ function rowsFromTable(header, body) {
       if (f && !r[f]) r[f] = v;
       else extra.push(`${header[i] || 'Campo'}: ${v}`);
     });
+    if (extra.length && !r.username && !r.password) {
+      const g = guessCredentials(extra.join('\n'));
+      r.username = g.username; r.password = g.password; r.url ||= g.url;
+      extra.splice(0, extra.length, ...g.rest);
+    }
     if (extra.length) r.notes = [r.notes, ...extra].filter(Boolean).join('\n');
     return r;
   });
+}
+
+const EMAILISH = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Tenta separar usuário e senha de linhas soltas, como
+ *   eu@gmail.com
+ *   minhaSenha123
+ * Linhas "Campo: valor" (usuário:, senha:, site:) também são reconhecidas.
+ * Devolve { username, password, url, rest } — rest são as linhas que sobraram.
+ */
+export function guessCredentials(text) {
+  const out = { username: '', password: '', url: '', rest: [] };
+  const tokens = [];
+  for (let line of String(text || '').split('\n')) {
+    line = line.trim();
+    if (!line) continue;
+    if (/^https?:\/\/\S+$/i.test(line) && !out.url) { out.url = line; continue; }
+    const m = /^([^:]{1,30}?)\s*[:=]\s*(.+)$/.exec(line);
+    const f = m ? fieldFor(m[1]) : null;
+    if (f === 'username' || f === 'password') {
+      if (!out[f]) { out[f] = m[2].trim(); continue; }
+    } else if ((f === 'url' || f === 'site') && !out.url) { out.url = m[2].trim(); continue; }
+    if (!/\s/.test(line) && line.length >= 3 && line.length <= 128) tokens.push(line);
+    else out.rest.push(line);
+  }
+  const take = (t) => tokens.splice(tokens.indexOf(t), 1)[0];
+  if (!out.username) {
+    const email = tokens.find((t) => EMAILISH.test(t));
+    if (email) out.username = take(email);
+    else if (tokens.length >= 2 && !out.password) out.username = tokens.shift();
+  }
+  if (!out.password && tokens.length) out.password = tokens.shift();
+  out.rest.push(...tokens);
+  return out;
 }
 
 function parseBlocks(text) {
@@ -97,6 +137,11 @@ function parseBlocks(text) {
         if (!r[field]) r[field] = m[2].trim(); else extra.push(line);
       } else if (!r.title) r.title = line;
       else extra.push(line);
+    }
+    if (extra.length && !r.username && !r.password) {
+      const g = guessCredentials(extra.join('\n'));
+      r.username = g.username; r.password = g.password; r.url ||= g.url;
+      extra.splice(0, extra.length, ...g.rest);
     }
     if (extra.length) r.notes = [r.notes, ...extra].filter(Boolean).join('\n');
     return r;
