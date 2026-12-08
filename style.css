@@ -57,9 +57,16 @@ textarea { resize: vertical; }
 .row.end { justify-content: flex-end; }
 
 /* entrada */
-.auth { max-width: 420px; margin: 0 auto; padding: max(8vh, 2rem) 1.25rem 2rem; display: flex; flex-direction: column; gap: .6rem; }
-.brand { display: flex; align-items: center; gap: .75rem; }
-.brand h1 { margin: 0; font-size: 2rem; }
+.auth {
+  max-width: 400px; margin: 0 auto; min-height: 100dvh; padding: 2rem 1.25rem;
+  display: flex; flex-direction: column; justify-content: center; gap: .6rem;
+}
+.brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 1.25rem; }
+.brand img { border-radius: 18px; box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 25%, transparent); margin-bottom: .75rem; }
+.brand h1 { margin: 0; font-size: 2.2rem; letter-spacing: -.02em; }
+.brand h2 { margin: .25rem 0 0; font-size: 1rem; font-weight: 500; color: var(--muted); }
+.auth > p { text-align: center; }
+.auth .link { align-self: center; }
 .tips { margin: 0; padding-left: 1.1rem; color: var(--muted); font-size: .9rem; }
 .divider { display: flex; align-items: center; gap: .75rem; color: var(--muted); margin: .75rem 0 .25rem; font-size: .9rem; }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
@@ -158,8 +165,8 @@ th { position: sticky; top: 0; background: var(--surface); }
 .modal { background: var(--surface); border-radius: 14px; padding: 1rem 1.1rem; width: min(440px, 100%); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
 .modal p { margin: .25rem 0 .75rem; }
 #toast {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 1rem); transform: translate(-50%, 150%);
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 1rem); transform: translate(-50%, calc(100% + 3rem));
   background: var(--text); color: var(--bg); padding: .65rem 1rem; border-radius: 10px; max-width: min(92vw, 480px);
-  transition: transform .2s ease; z-index: 60; font-size: .92rem; pointer-events: none;
+  transition: transform .2s ease, visibility .2s; z-index: 60; font-size: .92rem; pointer-events: none; visibility: hidden;
 }
-#toast.show { transform: translate(-50%, 0); }
+#toast.show { transform: translate(-50%, 0); visibility: visible; }
