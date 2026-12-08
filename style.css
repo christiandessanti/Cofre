@@ -80,6 +80,10 @@ textarea { resize: vertical; }
 .chips { display: flex; gap: .4rem; overflow-x: auto; padding: .4rem 0; scrollbar-width: none; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: .3rem .8rem; white-space: nowrap; cursor: pointer; font-size: .9rem; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip.ghost { border-style: dashed; color: var(--muted); }
+.card.static { cursor: default; }
+.catlist { margin-top: .75rem; }
+.mini.danger { color: var(--danger); }
 .chip.static { cursor: default; display: inline-block; margin-bottom: .5rem; }
 
 .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -116,7 +120,9 @@ textarea { resize: vertical; }
   border-radius: 10px; overflow-wrap: anywhere;
 }
 .fval.pre { white-space: pre-wrap; }
-.form { max-width: 560px; }
+.fval.link { color: var(--accent); text-decoration: none; }
+.fval.link:hover { text-decoration: underline; }
+.form, .detail { max-width: 560px; margin-left: auto; margin-right: auto; }
 .form > input { margin: .3rem 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: .5rem; }
 .seg button { border: 0; background: var(--surface); padding: .5rem 1rem; cursor: pointer; }
