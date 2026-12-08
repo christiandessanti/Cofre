@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir sem internet (o cofre fica cifrado no aparelho).
 // Ao publicar uma versão nova, aumente o número em CACHE.
-const CACHE = 'cofre-v3';
+const CACHE = 'cofre-v4';
 const ASSETS = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/app.js', './js/crypto.js', './js/generator.js', './js/totp.js', './js/importer.js',
