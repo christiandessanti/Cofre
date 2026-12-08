@@ -61,7 +61,7 @@ function modal(build) {
 
 function askPassword(message, { confirmLabel = 'OK' } = {}) {
   return modal((close) => {
-    const inp = h('input', { type: 'password', autocomplete: 'current-password', autofocus: true,
+    const inp = h('input', { type: 'password', class: 'hidelen', autocomplete: 'current-password', autofocus: true, placeholder: 'Senha',
       onkeydown: (e) => { if (e.key === 'Enter') close(inp.value); } });
     return [h('p', {}, message), inp,
       h('div', { class: 'row end' },
@@ -130,6 +130,13 @@ function strengthMeter(pw) {
 
 async function saveSettings() { await store.set('settings', S.settings); }
 
+// Campos de senha mestra: a cada tecla, só um "pulso" nos asteriscos (sem revelar o tamanho).
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t.classList?.contains('hidelen')) return;
+  t.classList.remove('tick'); void t.offsetWidth; t.classList.add('tick');
+});
+
 // ---------- navegação ----------
 
 function go(view) {
@@ -176,8 +183,8 @@ function brand(subtitle) {
 }
 
 function viewSetup() {
-  const pw = h('input', { type: 'password', autocomplete: 'new-password', autofocus: true, placeholder: 'Senha mestra' });
-  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Repita a senha mestra' });
+  const pw = h('input', { type: 'password', class: 'hidelen', autocomplete: 'new-password', autofocus: true, placeholder: 'Senha mestra' });
+  const pw2 = h('input', { type: 'password', class: 'hidelen', autocomplete: 'new-password', placeholder: 'Repita a senha mestra' });
   const meter = h('div', {}, strengthMeter(''));
   const err = h('p', { class: 'error' });
   pw.addEventListener('input', () => meter.replaceChildren(strengthMeter(pw.value)));
@@ -208,7 +215,7 @@ function viewSetup() {
 
 let failCount = 0;
 function viewUnlock() {
-  const pw = h('input', { type: 'password', autocomplete: 'current-password', autofocus: true, placeholder: 'Senha mestra' });
+  const pw = h('input', { type: 'password', class: 'hidelen', autocomplete: 'current-password', autofocus: true, placeholder: 'Senha mestra' });
   const err = h('p', { class: 'error' });
   const btn = h('button', { class: 'btn primary block', onclick: async () => {
     if (!pw.value) return;
@@ -944,9 +951,9 @@ async function mergeBackup(text) {
 }
 
 function viewChangePw() {
-  const cur = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Senha mestra atual' });
-  const pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Nova senha mestra' });
-  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Repita a nova senha' });
+  const cur = h('input', { type: 'password', class: 'hidelen', autocomplete: 'current-password', placeholder: 'Senha mestra atual' });
+  const pw = h('input', { type: 'password', class: 'hidelen', autocomplete: 'new-password', placeholder: 'Nova senha mestra' });
+  const pw2 = h('input', { type: 'password', class: 'hidelen', autocomplete: 'new-password', placeholder: 'Repita a nova senha' });
   const meter = h('div', {}, strengthMeter(''));
   const err = h('p', { class: 'error' });
   pw.addEventListener('input', () => meter.replaceChildren(strengthMeter(pw.value)));
