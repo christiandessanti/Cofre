@@ -5,7 +5,7 @@ import { deriveKey, newKdf, encryptVault, decryptVault, sameKdf, WrongPassword }
 import { generatePassword, strength, DEFAULT_GEN } from './generator.js';
 import { parseOtp, totp, secondsLeft, clearTotpCache } from './totp.js';
 import { parseImport } from './importer.js';
-import { emptyData, newItem, live, tombstone, mergeData } from './vault.js';
+import { emptyData, newItem, live, tombstone, mergeData, liveCats, findCat, addCat, ensureCategories } from './vault.js';
 import * as store from './store.js';
 import * as drive from './drive.js';
 
@@ -70,6 +70,17 @@ function askPassword(message, { confirmLabel = 'OK' } = {}) {
   });
 }
 
+function askText(message, { value = '', placeholder = '', confirmLabel = 'OK' } = {}) {
+  return modal((close) => {
+    const inp = h('input', { type: 'text', value, placeholder, autofocus: true, autocomplete: 'off',
+      onkeydown: (e) => { if (e.key === 'Enter') close(inp.value.trim()); } });
+    return [h('p', {}, message), inp,
+      h('div', { class: 'row end' },
+        h('button', { class: 'btn', onclick: () => close(null) }, 'Cancelar'),
+        h('button', { class: 'btn primary', onclick: () => close(inp.value.trim()) }, confirmLabel))];
+  });
+}
+
 function confirmBox(message, { danger = false, typeToConfirm = null, okLabel = 'Confirmar' } = {}) {
   return modal((close) => {
     const inp = typeToConfirm ? h('input', { type: 'text', autofocus: true, placeholder: typeToConfirm, autocomplete: 'off' }) : null;
@@ -92,6 +103,11 @@ async function copy(text, label) {
   } catch {
     toast('Não foi possível copiar');
   }
+}
+
+function hostOf(u) {
+  const s = safeUrl(u);
+  return s ? new URL(s).hostname.replace(/^www\./, '') : '';
 }
 
 function safeUrl(u) {
@@ -126,10 +142,11 @@ function back() {
   if (S.view === 'edit') return go(S.draft && S.draft._existing ? 'item' : 'list');
   if (S.view === 'gen' && S.genReturn) { S.genReturn = false; return go('edit'); }
   if (S.view === 'changepw') return go('settings');
+  if (S.view === 'cats' && S.catsReturn) { S.catsReturn = null; return go('settings'); }
   go('list');
 }
 
-const TITLES = { item: 'Detalhes', edit: 'Editar', gen: 'Gerador de senhas', import: 'Importar', settings: 'Configurações', changepw: 'Alterar senha mestra' };
+const TITLES = { item: 'Detalhes', edit: 'Editar', gen: 'Gerador de senhas', import: 'Importar', settings: 'Configurações', changepw: 'Alterar senha mestra', cats: 'Categorias' };
 
 function render() {
   let content;
@@ -223,6 +240,7 @@ async function forgotPassword() {
 
 function unlocked() {
   S.view = 'list'; S.query = ''; S.cat = null;
+  if (ensureCategories(S.data)) persist({ sync: false });
   markActivity();
   render();
   if (S.settings.driveConnected) {
@@ -303,6 +321,7 @@ async function restoreBackupAtSetup(text) {
 // ---------- gravação e sincronização ----------
 
 async function persist({ sync: doSync = true } = {}) {
+  ensureCategories(S.data);
   S.data.updatedAt = Date.now();
   const file = await encryptVault(S.key, S.kdf, S.data);
   await store.set('vault', file);
@@ -423,7 +442,7 @@ function viewShell() {
       h('button', { class: 'icon-btn', onclick: lock, 'aria-label': 'Bloquear', title: 'Bloquear agora' }, '🔒')),
     h('main', { class: 'content' }, ({
       list: viewList, item: viewItem, edit: viewEdit, gen: viewGen,
-      import: viewImport, settings: viewSettings, changepw: viewChangePw,
+      import: viewImport, settings: viewSettings, changepw: viewChangePw, cats: viewCats,
     }[S.view] || viewList)()));
 }
 
@@ -440,12 +459,14 @@ function filtered() {
 
 function listArea() {
   const all = live(S.data);
-  const cats = [...new Set(all.map((i) => i.category || 'Sem categoria'))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const used = new Set(all.map((i) => i.category || 'Sem categoria'));
+  const cats = [...liveCats(S.data).map((c) => c.name).filter((n) => used.has(n)), ...(used.has('Sem categoria') ? ['Sem categoria'] : [])];
   const items = filtered();
   const chip = (label, val) => h('button', { class: 'chip' + (S.cat === val ? ' on' : ''),
     onclick: () => { S.cat = S.cat === val ? null : val; refreshList(); } }, label);
   return [
-    cats.length > 1 ? h('div', { class: 'chips' }, chip('Todas', null), cats.map((c) => chip(c, c))) : null,
+    h('div', { class: 'chips' }, cats.length > 1 ? [chip('Todas', null), cats.map((c) => chip(c, c))] : null,
+      h('button', { class: 'chip ghost', onclick: () => { S.catsReturn = null; go('cats'); } }, '✎ Categorias')),
     h('p', { class: 'muted small' }, all.length ? `${items.length} de ${all.length} itens` : ''),
     items.length ? h('ul', { class: 'items' }, items.map(card))
       : h('div', { class: 'empty' }, all.length ? 'Nada encontrado.' : 'Seu cofre está vazio. Adicione uma senha ou importe as do AppFlowy.'),
@@ -464,8 +485,9 @@ function card(it) {
     h('div', { class: 'avatar' + (it.type === 'note' ? ' note' : '') }, it.type === 'note' ? '📝' : (it.title || '?').trim().charAt(0).toUpperCase()),
     h('div', { class: 'card-main' },
       h('div', { class: 'card-title' }, it.title || '(sem título)'),
-      h('div', { class: 'card-sub' }, [it.username, it.category].filter(Boolean).join(' · '))),
+      h('div', { class: 'card-sub' }, [it.username || hostOf(it.url), it.category].filter(Boolean).join(' · '))),
     it.totp ? h('button', { class: 'otp', 'data-totp': it.id, title: 'Copiar código 2FA', onclick: stop(() => copyTotp(it)) }, '······') : null,
+    it.type !== 'note' && safeUrl(it.url) ? h('a', { class: 'mini', href: safeUrl(it.url), target: '_blank', rel: 'noopener noreferrer', title: 'Abrir site', 'aria-label': 'Abrir site', onclick: (e) => e.stopPropagation() }, '↗') : null,
     it.type !== 'note' && it.username ? h('button', { class: 'mini', title: 'Copiar usuário', 'aria-label': 'Copiar usuário', onclick: stop(() => copy(it.username, 'Usuário')) }, '👤') : null,
     it.type !== 'note' && it.password ? h('button', { class: 'mini', title: 'Copiar senha', 'aria-label': 'Copiar senha', onclick: stop(() => copy(it.password, 'Senha')) }, '🔑') : null);
 }
@@ -528,15 +550,17 @@ setInterval(tickTotp, 1000);
 function fieldRow(label, value, { secret = false, link = false, multiline = false } = {}) {
   if (!value) return null;
   const mask = '•'.repeat(10);
-  const val = h('div', { class: 'fval' + (secret ? ' mono' : '') + (multiline ? ' pre' : '') }, secret ? mask : value);
-  let shown = false;
   const url = link ? safeUrl(value) : null;
+  const val = url
+    ? h('a', { class: 'fval link', href: url, target: '_blank', rel: 'noopener noreferrer' }, value)
+    : h('div', { class: 'fval' + (secret ? ' mono' : '') + (multiline ? ' pre' : '') }, secret ? mask : value);
+  let shown = false;
   return h('div', { class: 'field' },
     h('div', { class: 'flabel' }, label),
     h('div', { class: 'frow' }, val,
       secret ? h('button', { class: 'mini', title: 'Mostrar/ocultar', 'aria-label': 'Mostrar ou ocultar',
         onclick: (e) => { shown = !shown; val.textContent = shown ? value : mask; e.currentTarget.textContent = shown ? '🙈' : '👁'; } }, '👁') : null,
-      url ? h('a', { class: 'mini', href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir site' }, '↗') : null,
+      url ? h('a', { class: 'mini', href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir site' }, 'Abrir ↗') : null,
       h('button', { class: 'mini', onclick: () => copy(value, label) }, 'Copiar')));
 }
 
@@ -586,7 +610,19 @@ function viewEdit() {
   if (!d) { S.view = 'list'; return viewList(); }
   const bind = (k, extra = {}) => ({ value: d[k] || '', oninput: (e) => { d[k] = e.target.value; extra.after?.(); }, ...extra.attrs });
   const isNote = d.type === 'note';
-  const cats = [...new Set(live(S.data).map((i) => i.category).filter(Boolean))].sort();
+  const NEW = '\u0000nova';
+  const catSelect = h('select', { onchange: async (e) => {
+    if (e.target.value !== NEW) { d.category = e.target.value; return; }
+    const name = await askText('Nome da nova categoria:', { placeholder: 'Ex.: Bancos', confirmLabel: 'Criar' });
+    if (name) {
+      d.category = addCat(S.data, name).name;
+      await persist();
+    }
+    render();
+  } },
+  h('option', { value: '' }, 'Sem categoria'),
+  liveCats(S.data).map((c) => h('option', { value: c.name, selected: c.name === d.category }, c.name)),
+  h('option', { value: NEW }, '+ Nova categoria…'));
   const meter = h('div', {}, strengthMeter(d.password));
   const pwInput = h('input', { type: 'password', autocomplete: 'new-password', class: 'mono',
     ...bind('password', { after: () => meter.replaceChildren(strengthMeter(d.password)) }) });
@@ -599,6 +635,7 @@ function viewEdit() {
     if (d.totp && d.totp.trim()) {
       try { parseOtp(d.totp); } catch (e) { return (err.textContent = e.message); }
     }
+    if (d.type !== 'note' && d.url && d.url.trim() && !safeUrl(d.url.trim())) return (err.textContent = 'Endereço do site inválido. Use algo como gmail.com ou https://gmail.com.');
     const { _existing, ...item } = d;
     for (const k of ['url', 'username', 'category', 'totp']) item[k] = (item[k] || '').trim();
     item.updatedAt = Date.now();
@@ -618,7 +655,8 @@ function viewEdit() {
       h('button', { class: isNote ? 'on' : '', onclick: () => { d.type = 'note'; render(); } }, 'Nota segura')) : null,
     label('Título *', h('input', { type: 'text', placeholder: isNote ? 'Ex.: Códigos de recuperação' : 'Ex.: Gmail pessoal', ...bind('title') })),
     !isNote ? [
-      label('Site', h('input', { type: 'url', inputmode: 'url', placeholder: 'https://…', autocomplete: 'off', ...bind('url') })),
+      label('Site (opcional)', h('input', { type: 'text', inputmode: 'url', placeholder: 'Ex.: gmail.com', autocomplete: 'off', autocapitalize: 'off', ...bind('url') }),
+        'Deixe em branco para senhas fora da internet: Wi-Fi, PIN de cartão, computador, alarme…'),
       label('Usuário / e-mail', h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', ...bind('username') })),
       h('div', { class: 'field' }, h('span', { class: 'flabel' }, 'Senha'),
         h('div', { class: 'frow' }, pwInput,
@@ -629,8 +667,7 @@ function viewEdit() {
       label('Segredo 2FA (opcional)', h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', class: 'mono', placeholder: 'JBSWY3DP… ou otpauth://…', ...bind('totp') }),
         'Na tela de ativar o 2FA do site, escolha “não consigo ler o QR code” para ver a chave.'),
     ] : null,
-    label('Categoria', h('input', { type: 'text', list: 'catlist', placeholder: 'Ex.: Bancos, Trabalho, Redes sociais', ...bind('category') })),
-    h('datalist', { id: 'catlist' }, cats.map((c) => h('option', { value: c }))),
+    label('Categoria', catSelect),
     label(isNote ? 'Conteúdo' : 'Notas', h('textarea', { rows: isNote ? 10 : 4, ...bind('notes') })),
     err,
     h('div', { class: 'row' },
@@ -771,6 +808,9 @@ function viewSettings() {
       h('label', { class: 'field' }, h('span', { class: 'flabel' }, 'Bloquear depois de inativo por'),
         h('select', { onchange: async (e) => { st.autoLockMin = +e.target.value; await saveSettings(); toast('Salvo.'); } },
           [1, 2, 5, 10, 15, 30].map((m) => h('option', { value: m, selected: st.autoLockMin === m }, `${m} min`))))),
+    section('Categorias',
+      h('p', { class: 'muted small' }, `${liveCats(S.data).length} categoria(s) cadastrada(s).`),
+      h('button', { class: 'btn', onclick: () => { S.catsReturn = 'settings'; go('cats'); } }, 'Gerenciar categorias')),
     section('Senha mestra',
       h('button', { class: 'btn', onclick: () => go('changepw') }, 'Alterar senha mestra')),
     section('Backup',
@@ -789,6 +829,56 @@ function viewSettings() {
         go('setup');
       } }, 'Apagar cofre deste aparelho')),
     h('p', { class: 'muted small center' }, `${live(S.data).length} itens · cifrado com AES-256-GCM · chave PBKDF2-SHA256 (${S.kdf.iterations.toLocaleString('pt-BR')} iterações)`));
+}
+
+function viewCats() {
+  const cats = liveCats(S.data);
+  const count = (name) => live(S.data).filter((i) => i.category === name).length;
+
+  const create = async () => {
+    const name = await askText('Nome da nova categoria:', { placeholder: 'Ex.: Bancos, Trabalho, Redes sociais', confirmLabel: 'Criar' });
+    if (!name) return;
+    if (findCat(S.data, name)) return toast('Essa categoria já existe.');
+    addCat(S.data, name);
+    await persist();
+    render();
+  };
+
+  const rename = async (c) => {
+    const name = await askText(`Novo nome para "${c.name}":`, { value: c.name, confirmLabel: 'Renomear' });
+    if (!name || name === c.name) return;
+    const other = findCat(S.data, name);
+    if (other && other.id !== c.id) return toast('Já existe uma categoria com esse nome.');
+    const now = Date.now();
+    for (const it of live(S.data)) if (it.category === c.name) Object.assign(it, { category: name, updatedAt: now });
+    if (S.cat === c.name) S.cat = name;
+    Object.assign(c, { name, updatedAt: now });
+    await persist();
+    render();
+  };
+
+  const remove = async (c) => {
+    const n = count(c.name);
+    const msg = n ? `Excluir a categoria "${c.name}"? Os ${n} item(ns) dela NÃO serão apagados: ficam em "Sem categoria".` : `Excluir a categoria "${c.name}"?`;
+    if (!(await confirmBox(msg, { danger: true, okLabel: 'Excluir' }))) return;
+    const now = Date.now();
+    for (const it of live(S.data)) if (it.category === c.name) Object.assign(it, { category: '', updatedAt: now });
+    if (S.cat === c.name) S.cat = null;
+    Object.assign(c, { deleted: true, updatedAt: now });
+    await persist();
+    render();
+  };
+
+  return h('div', { class: 'form' },
+    h('button', { class: 'btn primary', onclick: create }, '+ Nova categoria'),
+    cats.length
+      ? h('ul', { class: 'items catlist' }, cats.map((c) => h('li', { class: 'card static' },
+          h('div', { class: 'card-main' },
+            h('div', { class: 'card-title' }, c.name),
+            h('div', { class: 'card-sub' }, `${count(c.name)} item(ns)`)),
+          h('button', { class: 'mini', onclick: () => rename(c) }, 'Renomear'),
+          h('button', { class: 'mini danger', onclick: () => remove(c) }, 'Excluir'))))
+      : h('div', { class: 'empty' }, 'Nenhuma categoria ainda. Crie uma para organizar suas senhas.'));
 }
 
 async function exportBackup() {
