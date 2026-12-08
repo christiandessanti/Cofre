@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir sem internet (o cofre fica cifrado no aparelho).
 // Ao publicar uma versão nova, aumente o número em CACHE.
-const CACHE = 'cofre-v5';
+const CACHE = 'cofre-v7';
 const ASSETS = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/app.js', './js/crypto.js', './js/generator.js', './js/totp.js', './js/importer.js',
@@ -23,7 +23,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // "no-cache" pergunta ao servidor se há versão nova, em vez de usar a cópia
+    // guardada pelo navegador (o GitHub Pages manda guardar por 10 minutos).
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((r) => {
         if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return r;

@@ -170,3 +170,15 @@ th { position: sticky; top: 0; background: var(--surface); }
   transition: transform .2s ease, visibility .2s; z-index: 60; font-size: .92rem; pointer-events: none; visibility: hidden;
 }
 #toast.show { transform: translate(-50%, 0); visibility: visible; }
+
+/* Senha mestra: esconde o tamanho. O texto digitado fica invisível (inclusive o cursor
+   e a seleção) e no fundo aparece sempre a mesma fileira de asteriscos. */
+input.hidelen { color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; background-repeat: no-repeat; background-position: .8rem 55%; }
+input.hidelen::placeholder { color: var(--muted); -webkit-text-fill-color: var(--muted); }
+input.hidelen::selection { background: transparent; }
+input.hidelen:not(:placeholder-shown) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='16'%3E%3Ctext x='0' y='16' font-family='monospace' font-size='20' letter-spacing='4' fill='%2317202e'%3E%2A%2A%2A%2A%2A%2A%2A%2A%3C/text%3E%3C/svg%3E"); }
+input.hidelen.tick { animation: tick .18s ease; }
+@keyframes tick { from { background-position-x: calc(.8rem + 3px); } to { background-position-x: .8rem; } }
+@media (prefers-color-scheme: dark) {
+  input.hidelen:not(:placeholder-shown) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='16'%3E%3Ctext x='0' y='16' font-family='monospace' font-size='20' letter-spacing='4' fill='%23e6e9ef'%3E%2A%2A%2A%2A%2A%2A%2A%2A%3C/text%3E%3C/svg%3E"); }
+}
